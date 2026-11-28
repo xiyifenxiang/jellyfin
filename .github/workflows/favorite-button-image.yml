@@ -4,13 +4,12 @@ name: Build patched jellyfin-web image
 #   ghcr.io/<owner>/jellyfin-favfix:v12.4
 #   ghcr.io/<owner>/jellyfin-favfix:latest
 #
-# 触发方式：手动 Run workflow，或向 deployment/favorite-button 推送改动。
+# 触发方式：手动 Run workflow，或向 fix/stuck-loading 分支推送 deployment/favorite-button 下的改动。
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - fix/favorite-button
       - fix/stuck-loading
     paths:
       - 'deployment/favorite-button/Dockerfile'

@@ -1,5 +1,14 @@
 # 收藏按钮修复：重新打包 Jellyfin 镜像
 
+## 分支约定
+
+本 fork 只保留两条分支：
+
+| 分支 | 用途 |
+|---|---|
+| `master` | 跟随上游 `jellyfin/jellyfin`，不放任何本地改动 |
+| `fix/stuck-loading` | **唯一**放本地改动的分支（收藏按钮 + 卡转圈，以及后续所有修改），CI 也只从这条分支触发构建 |
+
 ## 修的是什么
 
 | 现象 | 原因 |
@@ -43,23 +52,26 @@ docker run --rm docker.1ms.run/jellyfin/jellyfin:latest ls /jellyfin/jellyfin-we
 
 ## 方案 0：直接用 GitHub Actions 构建好的镜像（最省事）
 
-仓库里已配好 `.github/workflows/favorite-button-image.yml`，推送到 `fix/favorite-button` 分支（或手动 Run workflow）即自动构建并推送：
+仓库里已配好 `.github/workflows/favorite-button-image.yml`，推送到 `fix/stuck-loading` 分支（或手动 Run workflow）即自动构建并推送：
 
 ```
 ghcr.io/xiyifenxiang/jellyfin-favfix:v12.4
 ghcr.io/xiyifenxiang/jellyfin-favfix:latest
 ```
 
-GHCR 的包默认是**私有**的，二选一：
+包已设为 **public**，匿名可拉，不需要 `docker login`。国内拉 ghcr.io 慢可以直接用镜像源（实测可用）：
 
-1. 设为公开：GitHub → 头像 → Your packages → `jellyfin-favfix` → Package settings → Change visibility → Public
-2. 或者带令牌拉取：`echo <有 read:packages 的PAT> | docker login ghcr.io -u xiyifenxiang --password-stdin`
+```
+ghcr.nju.edu.cn/xiyifenxiang/jellyfin-favfix:v12.4
+```
 
-国内拉 ghcr 慢的话可以试镜像源，例如：
+如需改回私有，GitHub → 头像 → Your packages → `jellyfin-favfix` → Package settings → Change visibility；或改为带令牌拉取：`echo <有 read:packages 的PAT> | docker login ghcr.io -u xiyifenxiang --password-stdin`。
+
+想彻底不依赖镜像源，也可以先拉下来打个本地标签，compose 里就写 `jellyfin-favfix:12.4`：
 
 ```bash
-docker pull ghcr.nju.edu.cn/xiyifenxiang/jellyfin-favfix:latest
-docker tag  ghcr.nju.edu.cn/xiyifenxiang/jellyfin-favfix:latest jellyfin-favfix:12.4
+docker pull ghcr.nju.edu.cn/xiyifenxiang/jellyfin-favfix:v12.4
+docker tag  ghcr.nju.edu.cn/xiyifenxiang/jellyfin-favfix:v12.4 jellyfin-favfix:12.4
 ```
 
 ## 方案 A：源码构建（推荐，官方打包方式）
