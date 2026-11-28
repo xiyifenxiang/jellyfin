@@ -1,4 +1,4 @@
-name: Build favorite-button image
+name: Build patched jellyfin-web image
 
 # 用修改后的 jellyfin-web 构建镜像，推送到 GHCR:
 #   ghcr.io/<owner>/jellyfin-favfix:v12.4
@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - fix/favorite-button
+      - fix/stuck-loading
     paths:
       - 'deployment/favorite-button/Dockerfile'
       - 'deployment/favorite-button/jellyfin-web-favorite.patch'
