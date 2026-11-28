@@ -17,14 +17,17 @@ ARG BASE_IMAGE=docker.1ms.run/jellyfin/jellyfin:latest
 ARG NODE_IMAGE=docker.1ms.run/library/node:24-bookworm
 # 必须和 BASE_IMAGE 的服务端版本一致（Jellyfin 12.4 -> v12.4）
 ARG WEB_REF=v12.4
+# 国内用 npmmirror；GitHub Actions 里用官方源
+ARG NPM_REGISTRY=https://registry.npmmirror.com
 
 # ---------------------------------------------------------------- web 构建阶段
 FROM ${NODE_IMAGE} AS web
 
 ARG WEB_REF
+ARG NPM_REGISTRY
 
 # 国内构建走 npmmirror，否则 npm ci 会非常慢
-ENV NPM_CONFIG_REGISTRY=https://registry.npmmirror.com
+ENV NPM_CONFIG_REGISTRY=${NPM_REGISTRY}
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates \
