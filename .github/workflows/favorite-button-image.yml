@@ -15,6 +15,7 @@ on:
     paths:
       - 'deployment/favorite-button/Dockerfile'
       - 'deployment/favorite-button/jellyfin-web-favorite.patch'
+      - 'deployment/favorite-button/jellyfin-web-stuck-spinner.patch'
       - '.github/workflows/favorite-button-image.yml'
 
 env:
