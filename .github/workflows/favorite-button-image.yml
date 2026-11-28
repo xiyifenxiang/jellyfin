@@ -12,11 +12,13 @@ on:
     branches:
       - fix/favorite-button
     paths:
-      - 'deployment/favorite-button/**'
+      - 'deployment/favorite-button/Dockerfile'
+      - 'deployment/favorite-button/jellyfin-web-favorite.patch'
       - '.github/workflows/favorite-button-image.yml'
 
 env:
   WEB_REF: v12.4
+  WEB_VERSION: 12.4
   IMAGE_NAME: jellyfin-favfix
 
 permissions:
@@ -67,5 +69,6 @@ jobs:
             NODE_IMAGE=node:24-bookworm
             NPM_REGISTRY=https://registry.npmjs.org
             WEB_REF=${{ env.WEB_REF }}
+            WEB_VERSION=${{ env.WEB_VERSION }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

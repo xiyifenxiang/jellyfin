@@ -1,0 +1,197 @@
+From 01b195e591c980e04c762e19edb22596db63defa Mon Sep 17 00:00:00 2001
+From: xiyifenxiang <62025768+xiyifenxiang@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 22:51:35 +0800
+Subject: [PATCH] fix(web): never leave the app stuck behind the loading
+ spinner
+
+- appRouter: bound the wait for a pending view change so a view that never
+  fires viewshow cannot block every later show()/back() call forever
+- appRouter: hide the document-level spinner on every path change; it is a
+  single element attached to body and nothing cleared it on navigation
+- playbackManager: hide the spinner when playback setup rejects instead of
+  leaving it on screen
+---
+ src/components/playback/playbackmanager.js | 61 +++++++++++++--------
+ src/components/router/appRouter.js         | 64 ++++++++++++++++++++--
+ 2 files changed, 96 insertions(+), 29 deletions(-)
+
+diff --git a/src/components/playback/playbackmanager.js b/src/components/playback/playbackmanager.js
+index 837202c..5268072 100644
+--- a/src/components/playback/playbackmanager.js
++++ b/src/components/playback/playbackmanager.js
+@@ -2129,35 +2129,48 @@ export class PlaybackManager {
+                 loading.show();
+             }
+ 
+-            let { items } = options;
+-            // If items were not passed directly, fetch them by ID
+-            if (!items) {
+-                if (!options.serverId) {
+-                    throw new Error('serverId required!');
++            try {
++                let { items } = options;
++                // If items were not passed directly, fetch them by ID
++                if (!items) {
++                    if (!options.serverId) {
++                        throw new Error('serverId required!');
++                    }
++
++                    items = (await getItemsForPlayback(options.serverId, {
++                        Ids: options.ids.join(',')
++                    })).Items;
+                 }
+ 
+-                items = (await getItemsForPlayback(options.serverId, {
+-                    Ids: options.ids.join(',')
+-                })).Items;
+-            }
+-
+-            // Prepare the list of items
+-            items = await translateItemsForPlayback(items, options);
+-            // Add any additional parts for movies or episodes
+-            items = await getAdditionalParts(items, options.mediaSourceId, options.startIndex || 0);
+-            // Adjust the start index for additional parts added to the queue
+-            if (options.startIndex) {
+-                let adjustedStartIndex = 0;
+-                for (let i = 0; i < options.startIndex; i++) {
+-                    adjustedStartIndex += items[i].length;
++                // Prepare the list of items
++                items = await translateItemsForPlayback(items, options);
++                // Add any additional parts for movies or episodes
++                items = await getAdditionalParts(items, options.mediaSourceId, options.startIndex || 0);
++                // Adjust the start index for additional parts added to the queue
++                if (options.startIndex) {
++                    let adjustedStartIndex = 0;
++                    for (let i = 0; i < options.startIndex; i++) {
++                        adjustedStartIndex += items[i].length;
++                    }
++
++                    options.startIndex = adjustedStartIndex;
+                 }
++                // getAdditionalParts returns an array of arrays of items, so flatten it
++                items = items.flat();
+ 
+-                options.startIndex = adjustedStartIndex;
+-            }
+-            // getAdditionalParts returns an array of arrays of items, so flatten it
+-            items = items.flat();
++                // Awaited on purpose: a rejection here has to hide the spinner.
++                const playbackResult = await playWithIntros(items, options);
++
++                return playbackResult;
++            } catch (err) {
++                // Nothing else hides the spinner on this path: playback never
++                // reaches playOther(), so hide it here or it stays on screen.
++                if (options.fullscreen) {
++                    loading.hide();
++                }
+ 
+-            return playWithIntros(items, options);
++                throw err;
++            }
+         };
+ 
+         function getPlayerData(player) {
+diff --git a/src/components/router/appRouter.js b/src/components/router/appRouter.js
+index aa0f20b..6933865 100644
+--- a/src/components/router/appRouter.js
++++ b/src/components/router/appRouter.js
+@@ -15,6 +15,27 @@ import { history } from 'RootAppRouter';
+ /** Pages of "no return" (when "Go back" should behave differently, probably quitting the application). */
+ const START_PAGE_PATHS = ['/home', '/login', '/selectserver'];
+ 
++/**
++ * Maximum time a pending route change may block the next navigation.
++ * A route only resolves `promiseShow` once its view fires `viewshow`; if that
++ * view never mounts (a playback request hanging on the server is enough) the
++ * promise stays pending forever and every later `show()`/`back()` call awaits
++ * it, leaving the whole app unresponsive behind the loading spinner.
++ */
++const ROUTE_SETTLE_TIMEOUT = 2000;
++
++/** Resolves after `promise` settles or `ms` elapses, whichever comes first. */
++function settleWithin(promise, ms) {
++    return new Promise((resolve) => {
++        const timer = setTimeout(resolve, ms);
++        const done = () => {
++            clearTimeout(timer);
++            resolve();
++        };
++        promise.then(done, done);
++    });
++}
++
+ /** Pages that do not require a user to be logged in to view. */
+ export const PUBLIC_PATHS = [
+     '/addserver',
+@@ -56,22 +77,48 @@ class AppRouter {
+     }
+ 
+     async back() {
+-        if (this.promiseShow) await this.promiseShow;
++        if (this.promiseShow) {
++            await settleWithin(this.promiseShow, ROUTE_SETTLE_TIMEOUT);
++            this.promiseShow = null;
++            this.resolveOnNextShow = null;
++        }
+ 
+         this.promiseShow = new Promise((resolve) => {
+-            const unlisten = history.listen(() => {
+-                unlisten();
++            let unlisten = null;
++            let settled = false;
++
++            const finish = () => {
++                if (settled) {
++                    return;
++                }
++
++                settled = true;
+                 this.promiseShow = null;
++
++                if (unlisten) {
++                    unlisten();
++                }
++
+                 resolve();
+-            });
++            };
++
++            unlisten = history.listen(finish);
+             history.back();
++
++            // Going back may not change the location at all (nothing left in
++            // history); never leave the router blocked in that case.
++            setTimeout(finish, ROUTE_SETTLE_TIMEOUT);
+         });
+ 
+         return this.promiseShow;
+     }
+ 
+     async show(path, options) {
+-        if (this.promiseShow) await this.promiseShow;
++        if (this.promiseShow) {
++            await settleWithin(this.promiseShow, ROUTE_SETTLE_TIMEOUT);
++            this.promiseShow = null;
++            this.resolveOnNextShow = null;
++        }
+ 
+         // ensure the path does not start with '#' since the router adds this
+         if (path.startsWith('#')) {
+@@ -108,6 +155,13 @@ class AppRouter {
+             const normalizedPath = location.pathname.replace(/^!/, '');
+             const fullPath = normalizedPath + location.search;
+ 
++            // The spinner is a single element attached to document.body
++            // (components/loading/loading.ts) and playback only hides it once
++            // playback actually starts. If the destination view never mounts,
++            // nothing else ever calls hide(), so the spinner would survive the
++            // navigation and cover the new page permanently.
++            loading.hide();
++
+             if (fullPath === this.lastPath) {
+                 console.debug('[appRouter] path did not change, resolving promise');
+                 this.onViewShow();
+-- 
+2.55.0.windows.3
+
