@@ -7,7 +7,7 @@
 | 分支 | 用途 |
 |---|---|
 | `master` | 跟随上游 `jellyfin/jellyfin`，不放任何本地改动 |
-| `fix/stuck-loading` | **唯一**放本地改动的分支（收藏按钮 + 卡转圈，以及后续所有修改），CI 也只从这条分支触发构建 |
+| `custom` | **唯一**放本地改动的分支（收藏按钮 + 卡转圈，以及后续所有修改），CI 也只从这条分支触发构建 |
 
 ## 修的是什么
 
@@ -52,7 +52,7 @@ docker run --rm docker.1ms.run/jellyfin/jellyfin:latest ls /jellyfin/jellyfin-we
 
 ## 方案 0：直接用 GitHub Actions 构建好的镜像（最省事）
 
-仓库里已配好 `.github/workflows/favorite-button-image.yml`，推送到 `fix/stuck-loading` 分支（或手动 Run workflow）即自动构建并推送：
+仓库里已配好 `.github/workflows/favorite-button-image.yml`，推送到 `custom` 分支（或手动 Run workflow）即自动构建并推送：
 
 ```
 ghcr.io/xiyifenxiang/jellyfin-favfix:v12.4
