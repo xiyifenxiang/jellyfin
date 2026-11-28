@@ -1,0 +1,32 @@
+From 4a9f4ffb0f9f4426789ced624d0d280eaac8dffe Mon Sep 17 00:00:00 2001
+From: xiyifenxiang <62025768+xiyifenxiang@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 22:38:11 +0800
+Subject: [PATCH] fix(osd): keep favorite button visible on narrow screens
+
+The video OSD stylesheet is injected together with the playback controller and stays in the document for the rest of the session. Its `@media (max-width: 30em)` block hid `.btnUserRating` globally, so after the first playback the favorite button also disappeared from other views (e.g. item details) on phones in portrait, and the OSD itself never showed it in portrait.
+---
+ src/styles/videoosd.scss | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/src/styles/videoosd.scss b/src/styles/videoosd.scss
+index 8b3de7c..9b68022 100644
+--- a/src/styles/videoosd.scss
++++ b/src/styles/videoosd.scss
+@@ -199,8 +199,13 @@
+     animation: spin-clockwise 4s linear infinite;
+ }
+ 
++// NOTE: Do not hide `.btnUserRating` (the favorite button) here.
++// This stylesheet is loaded together with the video player controller and stays
++// in the document for the rest of the session, so a global rule like
++// `.btnUserRating { display: none !important; }` below 30em would also hide the
++// favorite button of other views on phones/portrait, e.g. the item details page.
++// Keep the favorite button visible in portrait so it can be used while playing.
+ @media all and (max-width: 30em) {
+-    .btnUserRating,
+     .osdMediaInfo,
+     .osdPoster {
+         display: none !important;
+-- 
+2.55.0.windows.3
+

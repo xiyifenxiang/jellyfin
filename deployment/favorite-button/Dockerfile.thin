@@ -1,0 +1,31 @@
+# syntax=docker/dockerfile:1
+#
+# 应急/秒级方案：不编译前端，直接在官方镜像【已编译好的 CSS】里删掉那条窄屏隐藏规则。
+#
+# 效果和源码补丁完全一致（同一条 CSS 规则），但只需要本地已有的镜像，
+# 不需要 node、不需要访问 GitHub / npm，构建时间几秒。
+#
+#   docker build -f Dockerfile.thin -t jellyfin-favfix:thin .
+#
+# 说明：构建时会校验规则是否存在，找不到或替换失败都会让构建报错，
+#       不会出现“跑完没生效”的情况。
+
+ARG BASE_IMAGE=docker.1ms.run/jellyfin/jellyfin:latest
+FROM ${BASE_IMAGE}
+
+RUN set -eu; \
+    patched=0; \
+    for f in $(grep -rl --include='*.css' -E '\.btnUserRating[[:space:]]*,[[:space:]]*\.osdMediaInfo' /jellyfin/jellyfin-web); do \
+        echo "patching ${f}"; \
+        sed -i -E 's/\.btnUserRating[[:space:]]*,[[:space:]]*\.osdMediaInfo/.osdMediaInfo/g' "${f}"; \
+        patched=1; \
+    done; \
+    if [ "${patched}" -eq 0 ]; then \
+        echo "ERROR: 未在该镜像里找到目标 CSS 规则，请改用 Dockerfile（源码构建）"; \
+        exit 1; \
+    fi; \
+    if grep -rq --include='*.css' -E '\.btnUserRating[[:space:]]*,[[:space:]]*\.osdMediaInfo' /jellyfin/jellyfin-web; then \
+        echo "ERROR: 替换未生效"; \
+        exit 1; \
+    fi; \
+    echo "OK: 收藏按钮规则已移除"
